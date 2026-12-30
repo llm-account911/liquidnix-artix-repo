@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# LiquidNix installer for Artix/dinit (minimal)
+set -euo pipefail
+R=${LIQUIDNIX_ROOT:-}
+
+svc_on()  { [[ -L "$R/etc/runlevels/default/$1" ]] || sudo ln -sfn "/etc/sv/$1" "$R/etc/runlevels/default/$1"; }
+svc_off() { sudo rm -f "$R/etc/runlevels/default/$1"; }
+
+login_now() {
+    local d="$R/etc/runlevels/default"
+    [[ -d $d ]] || return 0
+    for f in "$d"/*; do
+        [[ -e $f || -L $f ]] || continue
+        local n=$(basename "$f")
+        [[ $n =~ ^(sddm|gdm|lightdm|ly|greetd|lxdm|emptty|plasmalogin|liquidnix-login)$ ]] && echo "$n"
+    done
+}
+
+check() {
+    echo "Looking at this computer"
+    . /etc/os-release
+    [[ $ID == artix ]] || { echo "  Needs Artix Linux (this is $ID)" >&2; exit 1; }
+    command -v pacman >/dev/null || { echo "  pacman missing" >&2; exit 1; }
+    command -v dinit >/dev/null || command -v sv >/dev/null || { echo "  dinit/sv missing" >&2; exit 1; }
+    echo "  login: $(login_now | tr '\n' ' ')"
+}
+
+install() {
+    check
+    echo "Setting up services..."
+    svc_on NetworkManager
+    login_now | grep -v liquidnix-login | while read -r u; do svc_off "$u"; done
+    svc_on liquidnix-login
+    echo default | sudo tee "$R/etc/runlevel" >/dev/null 2>&1 || true
+    echo "Done. Restart and choose LiquidNix at login."
+}
+
+case ${1:-help} in
+    install) install ;;
+    doctor) check; echo "login: $(login_now)" ;;
+    login-manager)
+        case ${2:-} in
+            ours) svc_on liquidnix-login ;;
+            restore) svc_off liquidnix-login ;;
+        esac ;;
+    *) echo "Usage: $0 {install|doctor|login-manager ours|restore}" ;;
+esac
