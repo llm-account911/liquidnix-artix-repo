@@ -98,7 +98,6 @@ import_apple() {
     fi
     
     echo "  Extracting assets to $out_dir..."
-    sudo mkdir -p "$out_dir"
     python3 "$(dirname "$0")/../tools/installer/import.py" "$pkg_path" "$out_dir" || {
         echo "  Import failed."
         return 1
