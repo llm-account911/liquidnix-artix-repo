@@ -84,14 +84,6 @@ doctor() {
 
 
 
-case ${1:-help} in
-    install) install ;;
-    doctor) doctor ;;
-    import) import_apple ;;
-    login-manager) case ${2:-} in ours) svc_on liquidnix-login;; restore) svc_off liquidnix-login;; esac ;;
-    network) case ${2:-} in networkmanager) svc_on NetworkManager;; restore) svc_off NetworkManager;; esac ;;
-    *) echo "Usage: $0 {install|doctor|import|login-manager ours|restore|network networkmanager|restore}" ;;
-esac
 
 import_apple() {
     echo "Apple files import"
@@ -107,3 +99,11 @@ import_apple() {
     }
     echo "  Done."
 }
+case ${1:-help} in
+    install) install ;;
+    doctor) doctor ;;
+    import) import_apple ;;
+    login-manager) case ${2:-} in ours) svc_on liquidnix-login;; restore) svc_off liquidnix-login;; esac ;;
+    network) case ${2:-} in networkmanager) svc_on NetworkManager;; restore) svc_off NetworkManager;; esac ;;
+    *) echo "Usage: $0 {install|doctor|import|login-manager ours|restore|network networkmanager|restore}" ;;
+esac
