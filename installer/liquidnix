@@ -82,6 +82,8 @@ doctor() {
     svc_on_q liquidnix-login && echo "  LiquidNix login: ON" || echo "  LiquidNix login: OFF"
 }
 
+
+
 case ${1:-help} in
     install) install ;;
     doctor) doctor ;;
@@ -91,13 +93,17 @@ case ${1:-help} in
     *) echo "Usage: $0 {install|doctor|import|login-manager ours|restore|network networkmanager|restore}" ;;
 esac
 
-
 import_apple() {
     echo "Apple files import"
-    echo "  Extracting macOS assets using Python..."
-    python3 "$(dirname "$0")/../tools/installer/import.py" || {
-        echo "  Import failed. Is 7z and python3 installed?"
+    local pkg_path=${1:-}
+    if [[ -z $pkg_path ]]; then
+        echo "  Usage: liquidnix import /path/to/InstallAssistant.pkg"
+        return 1
+    fi
+    echo "  Extracting macOS assets..."
+    python3 "$(dirname "$0")/../tools/installer/import.py" "$pkg_path" || {
+        echo "  Import failed."
         return 1
     }
-    echo "  Done. Log out and in again to see assets."
+    echo "  Done."
 }
