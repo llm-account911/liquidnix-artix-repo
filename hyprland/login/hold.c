@@ -1,5 +1,5 @@
 /* liquidnix-hold: keeps the wallpaper on the screens while the login screen's compositor ends and the session's one starts.
-   As root, started by its socket (liquidnix-hold.socket), which only greetd's user can open. What it is told:
+   As root, it accepts the greeter's connection on /run/liquidnix/hold, or on the socket supplied by systemd. What it is told:
        "HOLD", number of screens (u32), then for each: name (32 bytes, 0 at the end), width, height (u32), width * height * 4 bytes of B, G, R, x
    It answers "ready" once the pictures are on the graphics card. They belong to this program, so they stay when nobody controls the card. It takes
    control only when a screen would be empty otherwise, for the moment of showing its picture, and leaves as soon as the next compositor draws.
@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <linux/kd.h>
 #include <poll.h>
+#include <pwd.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -17,6 +18,8 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 #include <xf86drm.h>
@@ -110,10 +113,49 @@ static int take(int from, const char *name, uint32_t w, uint32_t h) {
     return 1;
 }
 
+static int listen_for_hold(void) {
+    const char *path = "/run/liquidnix/hold";
+    struct passwd *greeter = getpwnam("greeter");
+    if (!greeter) {
+        fprintf(stderr, "liquidnix-hold: greeter user is missing\n");
+        return -1;
+    }
+    if (mkdir("/run/liquidnix", 0755) < 0 && errno != EEXIST) {
+        perror("mkdir /run/liquidnix");
+        return -1;
+    }
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) {
+        perror("socket");
+        return -1;
+    }
+    struct sockaddr_un address = {.sun_family = AF_UNIX};
+    if (strlen(path) >= sizeof address.sun_path) {
+        close(fd);
+        return -1;
+    }
+    strcpy(address.sun_path, path);
+    unlink(path);
+    if (bind(fd, (struct sockaddr *)&address, sizeof address) < 0 || listen(fd, 1) < 0
+        || chown(path, greeter->pw_uid, greeter->pw_gid) < 0 || chmod(path, 0600) < 0) {
+        perror("liquidnix-hold socket");
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
 int main(int given, char **args) {
     if (given > 1 && !strcmp(args[1], "--console")) return console('1'), 0;
-    if (!getenv("LISTEN_FDS")) return fprintf(stderr, "liquidnix-hold is started by its socket\n"), 2;
-    int from = accept4(3, NULL, NULL, SOCK_CLOEXEC);
+    int from;
+    if (getenv("LISTEN_FDS")) {
+        from = accept4(3, NULL, NULL, SOCK_CLOEXEC);
+    } else {
+        int listener = listen_for_hold();
+        if (listener < 0) return 1;
+        from = accept4(listener, NULL, NULL, SOCK_CLOEXEC);
+        close(listener);
+    }
     if (from < 0) return perror("accept"), 1;
     for (int i = 0; i < 16 && card_count < CARDS; i++) {
         char path[32];

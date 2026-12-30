@@ -56,7 +56,10 @@ pub fn settings_changed() {
     let now = file("");
     let before = std::mem::replace(&mut *LAST.lock().unwrap(), now.clone());
     if settings::session() && !before.is_empty() && before != now {
-        // On dinit, idle service is managed by session
+        let restart = Command::new("dinitctl").args(["--user", "-q", "restart", "liquidnix-idle"]).status();
+        if !restart.is_ok_and(|s| s.success()) {
+            let _ = Command::new("dinitctl").args(["--user", "-q", "start", "liquidnix-idle"]).status();
+        }
     }
 }
 

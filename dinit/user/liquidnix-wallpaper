@@ -1,6 +1,4 @@
 type = process
-command = /usr/bin/awww-daemon
+command = /usr/bin/env LIQUIDNIX_SESSION=1 /usr/bin/awww-daemon
 restart = true
 restart-delay = 0.3
-environment = LIQUIDNIX_SESSION=1
-command-post = /usr/bin/liquidnix-shell wallpaper

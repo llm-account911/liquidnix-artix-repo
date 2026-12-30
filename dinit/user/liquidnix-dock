@@ -1,5 +1,4 @@
 type = process
-command = /usr/bin/liquidnix-shell dock --installed liquidnix-finder liquidnix-apps firefox kitty
+command = /usr/bin/env LIQUIDNIX_SESSION=1 /usr/bin/liquidnix-shell dock --installed liquidnix-finder liquidnix-apps firefox kitty
 restart = true
 restart-delay = 0.3
-environment = LIQUIDNIX_SESSION=1

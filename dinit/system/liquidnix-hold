@@ -1,3 +1,4 @@
 type = process
 command = /usr/lib/liquidnix/liquidnix-hold
-restart = false
+restart = true
+restart-delay = 1

@@ -1,0 +1,15 @@
+type = internal
+waits-for: liquidnix-panels
+waits-for: liquidnix-dock
+waits-for: liquidnix-wallpaper
+waits-for: liquidnix-wallpaper-setup
+waits-for: liquidnix-idle
+waits-for: liquidnix-finder
+waits-for: liquidnix-clipboard-text
+waits-for: liquidnix-clipboard-image
+waits-for: liquidnix-clipboard-keep
+waits-for: liquidnix-password
+waits-for: liquidnix-night
+waits-for: liquidnix-look
+waits-for: liquidnix-first
+waits-for: liquidnix-update

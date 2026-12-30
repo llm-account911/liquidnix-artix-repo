@@ -3,6 +3,13 @@
 # nobody may be locked out of their computer by a picture.
 #   liquidnix-greeter [CONFIG.lua]
 conf=${1:-/usr/share/liquidnix/login/greeter.lua}
+if [ -x /usr/local/bin/Hyprland ]; then
+    hyprland_bin=/usr/local/bin/Hyprland
+elif [ -x /usr/bin/Hyprland ]; then
+    hyprland_bin=/usr/bin/Hyprland
+else
+    hyprland_bin=Hyprland
+fi
 run=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/liquidnix-login.XXXXXX") || run=
 export LIQUIDNIX_LOGIN_RUN="$run"
 # greetd's user has no home folder that it can write to
@@ -20,7 +27,7 @@ while [ -n "$run" ] && [ $try -lt 3 ]; do
     try=$((try + 1))
     rm -f "$run/shown" "$run/done"
     began=$(date +%s)
-    Hyprland -c "$conf" > "$run/log" 2>&1 &
+    "$hyprland_bin" -c "$conf" > "$run/log" 2>&1 &
     hyprland=$!
     trap 'stop $hyprland; exit 0' TERM INT HUP
     # Twenty seconds to show something. A computer that starts for the first time is slow

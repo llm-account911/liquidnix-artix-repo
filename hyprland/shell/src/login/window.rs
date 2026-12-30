@@ -794,7 +794,7 @@ impl State {
                 let what = ["reboot", "poweroff", "suspend"][row.min(2)];
                 std::thread::spawn(move || {
                     if !Command::new("loginctl").arg(what).status().is_ok_and(|s| s.success()) {
-                        eprintln!("liquidnix-login: systemctl {what} did not work");
+                        eprintln!("liquidnix-login: loginctl {what} did not work");
                     }
                 });
             }

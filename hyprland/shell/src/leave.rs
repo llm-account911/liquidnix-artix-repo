@@ -68,15 +68,15 @@ impl How {
         }
     }
     fn go(self) -> Result<(), String> {
-        let system = |words: &[&str]| {
-            let out = Command::new(if words[0] == "reboot" { "reboot" } else if words[0] == "poweroff" { "poweroff" } else { "systemctl" }).args(&words[1..]).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
+        let system = |program: &str, args: &[&str]| {
+            let out = Command::new(program).args(args).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
             if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
         };
         match self {
             How::LogOut => Ok(hypr::dispatch("exit()")),
-            How::Restart => system(&["reboot"]),
-            How::ShutDown => system(&["poweroff"]),
-            How::Firmware => system(&["reboot", "--firmware-setup"]),
+            How::Restart => system("reboot", &[]),
+            How::ShutDown => system("poweroff", &[]),
+            How::Firmware => system("reboot", &["--firmware-setup"]),
         }
     }
 }

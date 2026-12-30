@@ -6,6 +6,7 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 from=$here/..
+root=$from/..
 to=${DESTDIR:-}
 for f in "$from/login/build/liquidnix-hold" "$from/plugin/build/liquidnix.so" "$from/plugin/build/liquidnix-menus.so" "$from/shell/target/release/liquidnix-shell" "$from/shell/target/release/liquidnix-lock" "$from/shell/target/release/liquidnix-settings" "$from/shell/target/release/liquidnix-finder" "$from/shell/target/release/liquidnix-ask" "$from/shell/target/release/liquidnix-login"; do
     [ -f "$f" ] || { echo "not built yet: $f" >&2; exit 1; }
@@ -14,16 +15,24 @@ old=$(find "$from/shell/src" "$from/shell/Cargo.toml" "$from/waybar" -newer "$fr
 [ -z "$old" ] || { echo "build again first, this is newer than the programs: $old" >&2; exit 1; }
 install -Dm755 "$from/plugin/build/liquidnix.so" "$to/usr/lib/liquidnix/liquidnix.so"
 install -Dm755 "$from/plugin/build/liquidnix-menus.so" "$to/usr/lib/liquidnix/liquidnix-menus.so"
+install -Dm755 "$here/start-hyprland" "$to/usr/lib/liquidnix/start-hyprland"
 for p in liquidnix-shell liquidnix-lock liquidnix-settings liquidnix-finder liquidnix-ask liquidnix-login; do install -Dm755 "$from/shell/target/release/$p" "$to/usr/bin/$p"; done
 install -Dm644 "$from/liquidnix.lua" "$to/usr/share/liquidnix/liquidnix.lua"
 for f in hyprland.lua windows.lua keyboard.lua; do install -Dm644 "$here/$f" "$to/usr/share/liquidnix/session/$f"; done
 install -Dm644 "$here/dconf" "$to/usr/share/liquidnix/session/dconf"
 for f in lock on-battery; do install -Dm755 "$here/$f" "$to/usr/share/liquidnix/session/$f"; done
-for f in "$here"/units/*; do install -Dm644 "$f" "$to/usr/lib/systemd/user/${f##*/}"; done
-# These put icons into the bar for what its own symbols do
-for f in nm-applet blueman; do install -Dm644 "$here/not-here.conf" "$to/usr/lib/systemd/user/app-$(systemd-escape "$f")@autostart.service.d/liquidnix.conf"; done
-# Bars, notifications, wallpapers and the like of other setups (HyDE, Noctalia, plain Hyprland) are for every session if they are switched on. In ours our own do that
-for f in hyde-config hyde-ipc noctalia noctalia-shell waybar dunst mako swaync hypridle hyprpaper hyprpolkitagent hyprsunset; do install -Dm644 "$here/not-here.conf" "$to/usr/lib/systemd/user/$f.service.d/liquidnix.conf"; done
+for f in "$root"/dinit/user/*; do
+    case ${f##*/} in
+        *.sh) install -Dm755 "$f" "$to/usr/lib/liquidnix/${f##*/}" ;;
+        *) install -Dm644 "$f" "$to/etc/dinit.d/user/${f##*/}" ;;
+    esac
+done
+for f in "$root"/dinit/system/*; do
+    case ${f##*/} in
+        *.sh) install -Dm755 "$f" "$to/usr/lib/liquidnix/${f##*/}" ;;
+        *) install -Dm644 "$f" "$to/etc/dinit.d/${f##*/}" ;;
+    esac
+done
 install -Dm644 "$here/liquidnix.desktop" "$to/usr/share/wayland-sessions/liquidnix.desktop"
 for f in liquidnix-settings liquidnix-about liquidnix-finder liquidnix-welcome; do install -Dm644 "$here/$f.desktop" "$to/usr/share/applications/$f.desktop"; done
 # Handoff and AirDrop, where they were built: a release doesn't have them yet
@@ -37,7 +46,6 @@ install -Dm644 "$here/liquidnix-portals.conf" "$to/usr/share/xdg-desktop-portal/
 install -Dm755 "$from/login/liquidnix-greeter" "$to/usr/bin/liquidnix-greeter"
 install -Dm755 "$from/login/build/liquidnix-hold" "$to/usr/lib/liquidnix/liquidnix-hold"
 install -Dm644 "$from/login/pam" "$to/usr/lib/pam.d/liquidnix-login"
-for f in liquidnix-login.service liquidnix-hold.socket liquidnix-hold.service; do install -Dm644 "$from/login/$f" "$to/usr/lib/systemd/system/$f"; done
 for f in greeter.lua greetd.toml; do install -Dm644 "$from/login/$f" "$to/usr/share/liquidnix/login/$f"; done
 install -Dm644 "$from/login/tmpfiles.conf" "$to/usr/share/liquidnix/login/tmpfiles.conf"
 # What Apple's files need: the import, which runs as the person, and names under which other apps find the icons and the font. Without an import the links lead nowhere

@@ -1,4 +1,4 @@
 type = process
-command = /bin/sh -c 'while true; do /usr/bin/liquidnix check --session; sleep 86400; done'
+command = /bin/sh /usr/lib/liquidnix/liquidnix-update.sh
 restart = true
 restart-delay = 300

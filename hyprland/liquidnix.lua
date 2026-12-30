@@ -77,7 +77,7 @@ if not LIQUIDNIX_TRY then -- try.sh loads the plugin and starts the programs its
         end
         if not LIQUIDNIX_FITS then hl.on("hyprland.start", function() hl.exec_cmd("liquidnix plugin --session") end) end
     end
-    if not LIQUIDNIX_LOOK_ONLY then hl.on("hyprland.start", function() -- in our own session (session/) systemd starts them
+    if not LIQUIDNIX_LOOK_ONLY then hl.on("hyprland.start", function() -- in our own session (session/) dinit starts them
         hl.exec_cmd(shell .. "dock " .. dock_options .. " " .. table.concat(dock, " "))
         hl.exec_cmd(shell .. "panels --apps-key 'SUPER + A'") -- all apps, instead of another launcher on this key
     end) end

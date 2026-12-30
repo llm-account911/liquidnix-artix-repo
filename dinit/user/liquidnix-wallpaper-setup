@@ -1,0 +1,4 @@
+type = scripted
+command = /usr/bin/env LIQUIDNIX_SESSION=1 /usr/bin/liquidnix-shell wallpaper
+waits-for: liquidnix-wallpaper
+restart = false
