@@ -4,7 +4,6 @@ set -euo pipefail
 R=${LIQUIDNIX_ROOT:-}
 data=$(dirname "$0")
 
-# ---- dinit service helpers ----
 svc_on()  { [[ -L "$R/etc/runlevels/default/$1" ]] || sudo ln -sfn "/etc/sv/$1" "$R/etc/runlevels/default/$1"; }
 svc_off() { sudo rm -f "$R/etc/runlevels/default/$1"; }
 svc_on_q() { [[ -L "$R/etc/runlevels/default/$1" ]]; }
@@ -19,71 +18,42 @@ login_now() {
     done
 }
 
-# ---- package helpers ----
 installed() { pacman -Qq "$1" >/dev/null 2>&1; }
 missing() { pacman -T "$@" 2>/dev/null || true; }
 list_pkgs() { sed -n "/^\[$1\]/,/^\[/{/^\[/d;s/ *#.*//;/^$/d;p}" "$data/packages"; }
 
-# ---- system checks ----
 check_os() {
     . /etc/os-release
-    [[ $ID == artix ]] || { echo "  Needs Artix Linux (this is $ID)" >&2; exit 1; }
+    [[ $ID == artix ]] || { echo "  Needs Artix (this is $ID)" >&2; exit 1; }
     command -v pacman >/dev/null || { echo "  pacman missing" >&2; exit 1; }
-    command -v dinit >/dev/null || command -v sv >/dev/null || { echo "  dinit/sv missing" >&2; exit 1; }
-    [[ $(uname -m) == x86_64 ]] || { echo "  Only x86_64 supported" >&2; exit 1; }
+    command -v dinit >/dev/null || command -v sv >/dev/null || { echo "  dinit missing" >&2; exit 1; }
 }
 
 check_hardware() {
     echo "  Hardware:"
-    # NVIDIA detection
-    if lspci -nn 2>/dev/null | grep -q '\[10de:'; then
-        echo "    NVIDIA card detected"
-        if ! pacman -Qq | grep -qE '^nvidia'; then
-            echo "    (using open-source driver)"
-        fi
-    fi
-    # Laptop detection
-    [[ -d /sys/class/power_supply/BAT* ]] 2>/dev/null && echo "    Laptop (battery present)" || echo "    Desktop"
-    # Bluetooth
-    [[ -d /sys/class/bluetooth ]] 2>/dev/null && echo "    Bluetooth available" || true
+    lspci -nn 2>/dev/null | grep -q '\[10de:' && echo "    NVIDIA detected"
+    [[ -d /sys/class/power_supply/BAT* ]] 2>/dev/null && echo "    Laptop" || echo "    Desktop"
+    [[ -d /sys/class/bluetooth ]] 2>/dev/null && echo "    Bluetooth"
 }
 
-# ---- package installation ----
 install_packages() {
     echo "Checking packages..."
     local wanted=()
     wanted+=($(list_pkgs session))
     wanted+=($(list_pkgs import))
     wanted+=($(list_pkgs build))
-    
-    # NetworkManager for Wi-Fi
     svc_on_q NetworkManager || wanted+=(networkmanager)
-    
-    # Sound (unless PulseAudio)
     installed pulseaudio || wanted+=($(list_pkgs sound))
-    
-    # Bluetooth
     [[ -d /sys/class/bluetooth ]] 2>/dev/null && wanted+=($(list_pkgs bluetooth))
-    
-    # Power management for laptops
-    [[ -d /sys/class/power_supply/BAT* ]] 2>/dev/null && ! installed tlp && ! installed tuned && wanted+=(power-profiles-daemon)
-    
     local missing_pkgs=($(missing "${wanted[@]}" | sort -u))
     if [[ ${#missing_pkgs[@]} -gt 0 ]]; then
-        echo "  Installing ${#missing_pkgs[@]} packages: ${missing_pkgs[*]}"
+        echo "  Installing ${#missing_pkgs[@]} packages"
         sudo pacman -Syu --noconfirm --needed "${missing_pkgs[@]}"
     else
-        echo "  All packages already installed"
+        echo "  All packages installed"
     fi
 }
 
-# ---- Apple files import ----
-import_apple() {
-    echo "Apple files: not imported (use 'liquidnix import' later)"
-    # The import tooling is complex; skip for now
-}
-
-# ---- service setup ----
 setup_services() {
     echo "Setting up services..."
     svc_on NetworkManager
@@ -93,7 +63,6 @@ setup_services() {
     echo default | sudo tee "$R/etc/runlevel" >/dev/null 2>&1 || true
 }
 
-# ---- main ----
 look() {
     echo "Looking at this computer"
     check_os
@@ -102,33 +71,21 @@ look() {
 }
 
 install() {
-    look
-    echo
+    look; echo
     install_packages
     setup_services
-    import_apple
-    echo
-    echo "Done. Restart and choose LiquidNix at login."
+    echo; echo "Done. Restart and choose LiquidNix at login."
 }
 
 doctor() {
     look
-    echo "login: $(login_now)"
     svc_on_q liquidnix-login && echo "  LiquidNix login: ON" || echo "  LiquidNix login: OFF"
 }
 
 case ${1:-help} in
     install) install ;;
     doctor) doctor ;;
-    login-manager)
-        case ${2:-} in
-            ours) svc_on liquidnix-login ;;
-            restore) svc_off liquidnix-login ;;
-        esac ;;
-    network)
-        case ${2:-} in
-            networkmanager) svc_on NetworkManager ;;
-            restore) svc_off NetworkManager ;;
-        esac ;;
+    login-manager) case ${2:-} in ours) svc_on liquidnix-login;; restore) svc_off liquidnix-login;; esac ;;
+    network) case ${2:-} in networkmanager) svc_on NetworkManager;; restore) svc_off NetworkManager;; esac ;;
     *) echo "Usage: $0 {install|doctor|login-manager ours|restore|network networkmanager|restore}" ;;
 esac
