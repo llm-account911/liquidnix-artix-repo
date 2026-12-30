@@ -86,7 +86,7 @@ svc_enabled_like() {
         [[ -e $f || -L $f ]] || continue
         local name=$(basename "$f")
         [[ $name =~ $pattern ]] && echo "$name"
-    done | sort -u
+    done | sort -u || true
 }
 svc_enable() {
     svc_enabled "$1" && return 0
