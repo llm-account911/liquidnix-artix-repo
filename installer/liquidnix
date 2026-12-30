@@ -102,7 +102,7 @@ import_apple() {
 case ${1:-help} in
     install) install ;;
     doctor) doctor ;;
-    import) import_apple ;;
+    import) import_apple "${2:-}" ;;
     login-manager) case ${2:-} in ours) svc_on liquidnix-login;; restore) svc_off liquidnix-login;; esac ;;
     network) case ${2:-} in networkmanager) svc_on NetworkManager;; restore) svc_off NetworkManager;; esac ;;
     *) echo "Usage: $0 {install|doctor|import|login-manager ours|restore|network networkmanager|restore}" ;;
