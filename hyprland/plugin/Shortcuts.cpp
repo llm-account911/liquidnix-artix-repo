@@ -3,7 +3,7 @@
 
 #include <hyprland/src/devices/IKeyboard.hpp>
 #include <hyprland/src/keybinds/Manager.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <algorithm>
 #include <vector>
 
@@ -16,7 +16,7 @@ namespace {
     // where it needs Shift.
     std::vector<Keybinds::SResolvedKey> presses(const Keybinds::CKey& key) {
         std::vector<Keybinds::SResolvedKey> all{{.sym = key.keysym().value_or(0), .code = key.keycode().value_or(0)}};
-        for (const auto& keyboard : g_pInputManager->m_keyboards) {
+        for (const auto& keyboard : Input::mgr()->m_keyboards) {
             const auto keymap = keyboard->m_xkbState ? xkb_state_get_keymap(keyboard->m_xkbState) : nullptr;
             if (!keymap)
                 continue;

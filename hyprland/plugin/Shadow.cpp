@@ -14,6 +14,8 @@
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/pass/RectPassElement.hpp>
 #include <hyprland/src/render/decorations/DecorationPositioner.hpp>
+#include <hyprland/src/output/Damage.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
 #include <algorithm>
 
 namespace {
@@ -108,7 +110,7 @@ void main() {
                     glGenVertexArrays(1, &g_vao);
                 } catch (const std::exception& e) {
                     g_failed = true;
-                    Log::logger->log(Log::ERR, "[liquidnix] shadow {}", e.what());
+                    Log::logger()->log(Log::ERR, "[liquidnix] shadow {}", e.what());
                     return;
                 }
             }
@@ -182,7 +184,7 @@ void main() {
         void             updateWindow(PHLWINDOW) override {}
         void             damageEntire() override {
             if (const auto w = m_window.lock())
-                g_pHyprRenderer->damageBox(w->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT).expand(REACH + 18));
+                Monitor::Damage::box(w->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT).expand(REACH + 18));
         }
 
         void draw(Render::CRenderContext& ctx, PHLMONITOR monitor, float const& a, const Render::SWindowRenderPresentation& presentation) override {
@@ -190,7 +192,7 @@ void main() {
             if (w && monitor && m_inside && g_tinted == w) {
                 // screencapture, 100045aa7: AppleHighlightColor at a half, or its own blue. A rectangle at the window's place in the pile, so windows in front cover it.
                 CRectPassElement::SRectData data;
-                data.box   = g_pDecorationPositioner->getBoxWithIncludedDecos(w).translate(presentation.workspaceOffset + presentation.floatingOffset - monitor->m_position).scale(monitor->m_scale).round();
+                data.box   = Render::decorationPositioner()->getBoxWithIncludedDecos(w).translate(presentation.workspaceOffset + presentation.floatingOffset - monitor->m_position).scale(monitor->m_scale).round();
                 data.color = CHyprColor(.5294F, .7255F, .9059F, .5F);
                 Render::IHyprRenderer::addPassElement(ctx, makeUnique<CRectPassElement>(data));
             }
@@ -199,12 +201,12 @@ void main() {
             if (g_leftOut && !m_inside)
                 return;
             Data d;
-            d.box = g_pDecorationPositioner->getBoxWithIncludedDecos(w);
+            d.box = Render::decorationPositioner()->getBoxWithIncludedDecos(w);
             d.box.translate(presentation.workspaceOffset + presentation.floatingOffset - monitor->m_position).scale(monitor->m_scale).round();
             if (d.box.w < 1 || d.box.h < 1)
                 return;
             d.scale  = monitor->m_scale;
-            d.radius = std::min<float>(w->presentation().rounding() * d.scale, std::min(d.box.w, d.box.h) / 2);
+            d.radius = std::min<float>(w->presentation().rounding().max() * d.scale, std::min(d.box.w, d.box.h) / 2);
             d.power  = w->presentation().roundingPower();
             d.alpha  = a;
             d.frame  = g_frame;
@@ -293,7 +295,7 @@ std::vector<uint8_t> MacShadow::picture(const PHLWINDOW& w, const CBox& box, con
     Data d;
     d.box    = box;
     d.scale  = scale;
-    d.radius = std::min<float>(w->presentation().rounding() * scale, std::min(box.w, box.h) / 2);
+    d.radius = std::min<float>(w->presentation().rounding().max() * scale, std::min(box.w, box.h) / 2);
     d.power  = w->presentation().roundingPower();
     d.frame  = g_frame;
     d.corner = TitleBar::radius(w);

@@ -15,12 +15,14 @@
 #include <hyprland/src/desktop/view/window/WindowEffectsController.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/event/EventBus.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/decorations/DecorationPositioner.hpp>
 #include <hyprland/src/render/transformer/TransformerList.hpp>
+#include <hyprland/src/output/Damage.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
 #include <fstream>
 #include <map>
 #include <set>
@@ -101,7 +103,7 @@ void main() {
         GLuint texture = 0;
         CBox   window; // the window with its title bar, global points
         ~Picture() {
-            if (auto gl = g_pHyprRenderer ? g_pHyprRenderer->glBackend() : WP<Render::GL::CHyprOpenGLImpl>{})
+            if (auto gl = Render::renderer() ? Render::renderer()->glBackend() : WP<Render::GL::CHyprOpenGLImpl>{})
                 gl->makeEGLCurrent();
             glDeleteTextures(1, &texture);
         }
@@ -109,7 +111,7 @@ void main() {
 
     CBox boxOf(const PHLWINDOW& w, Desktop::View::IGeometric::eGeometricValueType type = Desktop::View::IGeometric::GEOMETRIC_CURRENT) {
         CBox box = w->geometricBox(type);
-        const auto now = w->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT), with = g_pDecorationPositioner->getBoxWithIncludedDecos(w);
+        const auto now = w->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT), with = Render::decorationPositioner()->getBoxWithIncludedDecos(w);
         box.x += with.x - now.x, box.y += with.y - now.y, box.w += with.w - now.w, box.h += with.h - now.h;
         return box.round();
     }
@@ -119,9 +121,9 @@ void main() {
         const auto monitor = w->m_monitor.lock();
         if (!monitor)
             return nullptr;
-        g_pHyprRenderer->glBackend()->makeEGLCurrent();
+        Render::renderer()->glBackend()->makeEGLCurrent();
         MacShadow::leaveOut(true); // it would be in the corners
-        const auto fb = g_pHyprRenderer->makeSnapshotFB(w);
+        const auto fb = Render::renderer()->makeSnapshotFB(w);
         MacShadow::leaveOut(false);
         if (!fb || !fb->getTexture())
             return nullptr;
@@ -144,7 +146,7 @@ void main() {
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, p->texture, 0);
         glClearColor(0, 0, 0, 0);
         glClear(GL_COLOR_BUFFER_BIT);
-        const auto part = px.intersection({0, 0, fb->m_size.x, fb->m_size.y}); // windows can stick out of the screen
+        const auto part = px.intersection(CBox{Vector2D{0, 0}, fb->m_size}); // windows can stick out of the screen
         if (!part.empty())
             glBlitFramebuffer(part.x, part.y, part.x + part.w, part.y + part.h, part.x - px.x, part.y - px.y, part.x - px.x + part.w, part.y - px.y + part.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
         glGenerateMipmap(GL_TEXTURE_2D);
@@ -180,7 +182,7 @@ void main() {
                     glGenVertexArrays(1, &g_vao);
                 } catch (const std::exception& e) {
                     g_failed = true;
-                    Log::logger->log(Log::ERR, "[liquidnix] animation {}", e.what());
+                    Log::logger()->log(Log::ERR, "[liquidnix] animation {}", e.what());
                     return {};
                 }
             }
@@ -391,12 +393,12 @@ void main() {
     void finish(Ghost& g) {
         if (g.kind == RESTORE)
             hide(g.real.lock(), false);
-        g_pHyprRenderer->damageBox(reach(g));
+        Monitor::Damage::box(reach(g));
     }
 
     void add(Ghost&& g) {
         if (g.picture)
-            g_pHyprRenderer->damageBox(reach(g)), g_ghosts.push_back(std::move(g));
+            Monitor::Damage::box(reach(g)), g_ghosts.push_back(std::move(g));
     }
 
     void addPicture(Render::CRenderContext& ctx, const PHLMONITOR& monitor, Data&& d) { // rows in global points
@@ -589,14 +591,14 @@ void Animations::next(const PHLMONITOR& monitor) {
         if (g.done)
             finish(g);
         else if (g_still->value() < 0)
-            g_pHyprRenderer->damageBox(reach(g));
+            Monitor::Damage::box(reach(g));
     }
     std::erase_if(g_ghosts, [](const Ghost& g) { return g.done; });
     untime(false);
     if (g_still->value() < 0)
         for (const auto& w : Desktop::windowState()->windows())
             if (const auto* o = w->effects().transformers()->get<COpening>(); o && o->active() && visible(w))
-                g_pHyprRenderer->damageBox(boxOf(w).expand(MARGIN));
+                Monitor::Damage::box(boxOf(w).expand(MARGIN));
 }
 
 std::string Animations::picture(const PHLWINDOW& w, const std::string& file, bool shadow) {
@@ -655,7 +657,7 @@ void Animations::init(HANDLE handle) {
     if (const char* path = getenv("LIQUIDNIX_TEST_FULL"))
         g_trace = fopen(path, "a");
     if (!g_mode || !g_mode->hook())
-        Log::logger->log(Log::WARN, "[liquidnix] full screen and zoom keep Hyprland's own animation");
+        Log::logger()->log(Log::WARN, "[liquidnix] full screen and zoom keep Hyprland's own animation");
     auto& bus = Event::bus()->m_events;
     g_listeners.push_back(bus.window.open.listen([](PHLWINDOW w) {
         if (animated() && w && !w->backend().traits().overrideRedirect)
@@ -686,8 +688,8 @@ void Animations::release(HANDLE handle) {
             o->stop();
         w->effects().transformers()->removeInactive();
     }
-    g_pHyprRenderer->context().m_pass.removeAllOfType("CMacPictureElement");
-    if (auto gl = g_pHyprRenderer->glBackend())
+    Render::renderer()->context().m_pass.removeAllOfType("CMacPictureElement");
+    if (auto gl = Render::renderer()->glBackend())
         gl->makeEGLCurrent();
     glDeleteProgram(g_program);
     glDeleteVertexArrays(1, &g_vao);

@@ -5,16 +5,17 @@
 #include <hyprland/src/desktop/state/LayerState.hpp>
 #include <hyprland/src/desktop/view/LayerSurface.hpp>
 #include <hyprland/src/event/EventBus.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopTimer.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopTimer.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/LayerShell.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/pass/RectPassElement.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
+#include <hyprland/src/output/Damage.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -37,7 +38,7 @@ namespace {
     struct Bar {
         PHLLSREF            layer;
         Vector2D            home, put;
-        SP<CEventLoopTimer> timer;
+        SP<EventLoop::CEventLoopTimer> timer;
         bool                raised = false, to = false, waiting = false, again = false;
         float               from = 0, reveal = 0;
         Clock::time_point   since;
@@ -72,7 +73,7 @@ namespace {
     }
 
     void damage(const PHLMONITOR& monitor, const PHLLS& layer) {
-        g_pHyprRenderer->damageBox(CBox{monitor->m_position, {monitor->m_size.x, MenuBar::height(layer)}});
+        Monitor::Damage::box(CBox{monitor->m_position, {monitor->m_size.x, MenuBar::height(layer)}});
     }
 
     void lower(const PHLMONITOR& monitor, Bar& bar, bool covered) {
@@ -86,7 +87,7 @@ namespace {
         bar.raised = bar.to = false, bar.again = true;
         bar.reveal = 0;
         monitor->recheckSolitary();
-        g_pInputManager->simulateMouseMovement(); // what is below the pointer has changed
+        Input::mgr()->simulateMouseMovement(); // what is below the pointer has changed
     }
 
     void go(const PHLMONITOR& monitor, Bar& bar, bool to) {
@@ -108,7 +109,7 @@ namespace {
 
     // -_isAutoShowHideAllowed 0x7ff807f3b0b8: not while a button is held or a menu is open.
     bool allowed(const PHLMONITOR& monitor) {
-        if (g_held > 0 || g_pSeatManager->m_seatGrab)
+        if (g_held > 0 || Seat::mgr()->m_seatGrab)
             return false;
         return std::ranges::none_of(monitor->m_layerSurfaceLayers[3], [](const auto& l) { return l && l->mapped() && l->m_namespace == "liquidnix-panel"; });
     }
@@ -132,7 +133,7 @@ namespace {
         } else if (x > 0 || p.y >= EDGE || p.y < -EDGE)
             return stop();
         if (!bar.timer) {
-            bar.timer = makeShared<CEventLoopTimer>(std::nullopt, [id = monitor->m_id](SP<CEventLoopTimer>, void*) {
+            bar.timer = makeShared<EventLoop::CEventLoopTimer>(std::nullopt, [id = monitor->m_id](SP<EventLoop::CEventLoopTimer>, void*) {
                 const auto m  = State::monitorState()->query().id(id).run();
                 const auto it = g_bars.find(id);
                 if (!m || it == g_bars.end() || !it->second.waiting)
@@ -141,7 +142,7 @@ namespace {
                 if (BarReveal::full(m) && allowed(m))
                     go(m, it->second, !it->second.to);
             }, nullptr);
-            g_pEventLoopManager->addTimer(bar.timer);
+            EventLoop::mgr()->addTimer(bar.timer);
         }
         bar.waiting = true;
         trace(bar.to ? "hide" : "show", wait);
@@ -170,9 +171,9 @@ void BarReveal::init(HANDLE) {
     // After a menu or a held button the pointer may already be away.
     g_listeners.push_back(bus.input.mouse.button.listen([](const IPointer::SButtonEvent& e, Event::SCallbackInfo&) {
         g_held = std::max(0, g_held + (e.state == WL_POINTER_BUTTON_STATE_PRESSED ? 1 : -1));
-        g_pEventLoopManager->doLater([] { if (!g_listeners.empty()) lookAll(); });
+        EventLoop::mgr()->doLater([] { if (!g_listeners.empty()) lookAll(); });
     }));
-    g_listeners.push_back(bus.layer.closed.listen([](PHLLS) { g_pEventLoopManager->doLater([] { if (!g_listeners.empty()) lookAll(); }); }));
+    g_listeners.push_back(bus.layer.closed.listen([](PHLLS) { EventLoop::mgr()->doLater([] { if (!g_listeners.empty()) lookAll(); }); }));
 }
 
 void BarReveal::frame(const PHLMONITOR& monitor) {
@@ -199,7 +200,7 @@ void BarReveal::frame(const PHLMONITOR& monitor) {
         damage(monitor, layer);
         bar.again = true; // and once more, at the end
         if (end)
-            g_pInputManager->simulateMouseMovement();
+            Input::mgr()->simulateMouseMovement();
     }
     if (!end)
         bar.again = true;
@@ -208,7 +209,7 @@ void BarReveal::frame(const PHLMONITOR& monitor) {
 // Hyprland forgets a frame that is asked for in RENDER_PRE. Over a window that draws nothing itself the bar then stayed away.
 void BarReveal::next(const PHLMONITOR& monitor) {
     if (const auto it = g_bars.find(monitor->m_id); it != g_bars.end() && std::exchange(it->second.again, false))
-        g_pHyprRenderer->damageBox(CBox{monitor->m_position, {monitor->m_size.x, 40.}}); // the bar is 30 high or a little more
+        Monitor::Damage::box(CBox{monitor->m_position, {monitor->m_size.x, 40.}}); // the bar is 30 high or a little more
 }
 
 void BarReveal::draw(Render::CRenderContext& ctx, const PHLMONITOR& monitor) {
@@ -228,7 +229,7 @@ void BarReveal::release() {
     g_listeners.clear();
     for (auto& [id, bar] : g_bars) {
         if (bar.timer)
-            g_pEventLoopManager->removeTimer(bar.timer);
+            EventLoop::mgr()->removeTimer(bar.timer);
         if (const auto m = State::monitorState()->query().id(id).run(); m && bar.raised)
             lower(m, bar, full(m));
     }

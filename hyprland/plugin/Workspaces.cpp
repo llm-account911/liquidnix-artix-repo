@@ -3,6 +3,7 @@
 #include "MenuBar.hpp"
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/render/Renderer.hpp>
+#include <hyprland/src/output/Damage.hpp>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -42,7 +43,7 @@ std::string Workspaces::mark(const std::string& name, const CBox& box) {
         g_marks[name] = box;
     for (const auto& m : State::monitorState()->monitors())
         if (const auto layer = m->m_name == name ? MenuBar::layer(m) : nullptr)
-            g_pHyprRenderer->damageBox(CBox{m->m_position, {m->m_size.x, layer->m_geometry.h}});
+            Monitor::Damage::box(CBox{m->m_position, {m->m_size.x, layer->m_geometry.h}});
     return "ok";
 }
 
@@ -74,7 +75,7 @@ std::optional<Workspaces::Highlight> Workspaces::at(const SP<CWLSurfaceResource>
     const double grown = 1 + .25 * b.held.value, w = b.w.value * grown, h = mark.h * grown;
     const CBox   box{b.x.value - w / 2, mark.y + mark.h / 2 - h / 2, w, h};
     if (moving) // the next frame
-        g_pHyprRenderer->damageBox(CBox{monitor->m_position, {monitor->m_size.x, surface->m_current.size.y}});
+        Monitor::Damage::box(CBox{monitor->m_position, {monitor->m_size.x, surface->m_current.size.y}});
     static const char* PATH = getenv("LIQUIDNIX_TEST_WORKSPACES");
     static FILE*       file = PATH ? fopen(PATH, "a") : nullptr;
     if (file && moving)

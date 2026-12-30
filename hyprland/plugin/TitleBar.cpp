@@ -7,7 +7,8 @@
 #include "Minimize.hpp"
 
 #include <hyprland/src/config/values/types/StringValue.hpp>
-#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
+#include <hyprland/src/config/values/types/BoolValue.hpp>
+#include <hyprland/src/actions/Actions.hpp>
 #include <hyprland/src/desktop/rule/windowRule/WindowRuleApplicator.hpp>
 #include <hyprland/src/desktop/rule/windowRule/WindowRuleEffectContainer.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
@@ -18,13 +19,16 @@
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/layout/LayoutManager.hpp>
 #include <hyprland/src/layout/target/WindowTarget.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/pointer/cursor/CursorShapeOverrideController.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/render/decorations/DecorationPositioner.hpp>
+#include <hyprland/src/output/Damage.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
+#include <hyprland/src/event/EventBus.hpp>
 #include <algorithm>
 #include <array>
 #include <filesystem>
@@ -32,12 +36,12 @@
 
 // Hyprland's list of held buttons is private, and its releaseAllMouseButtons would also tell the window below about a button that it never saw
 // go down. Naming a private member in an explicit instantiation is allowed.
-auto& heldButtons(CInputManager& input);
+auto& heldButtons(Input::CInputManager& input);
 template <auto LIST>
 struct SHeldButtons {
-    friend auto& heldButtons(CInputManager& input) { return input.*LIST; }
+    friend auto& heldButtons(Input::CInputManager& input) { return input.*LIST; }
 };
-template struct SHeldButtons<&CInputManager::m_currentlyHeldButtons>;
+template struct SHeldButtons<&Input::CInputManager::m_currentlyHeldButtons>;
 
 namespace {
     // Points, from AppKit's layers on macOS 26.7.4.
@@ -173,7 +177,7 @@ void main() {
             g_program = Gl::compile(FRAME, sizeof(FRAME) - 1);
         } catch (const std::exception& e) {
             g_failed = true;
-            Log::logger->log(Log::ERR, "[liquidnix] title bar {}", e.what());
+            Log::logger()->log(Log::ERR, "[liquidnix] title bar {}", e.what());
             return false;
         }
         glGenVertexArrays(1, &g_vao);
@@ -321,9 +325,9 @@ void main() {
         Data m_data;
     };
 
-    void act(const Config::Actions::ActionResult& result) {
+    void act(const Actions::ActionResult& result) {
         if (!result)
-            Log::logger->log(Log::WARN, "[liquidnix] title bar: {}", result.error().message);
+            Log::logger()->log(Log::WARN, "[liquidnix] title bar: {}", result.error().message);
     }
 
     bool wantsFrame(const PHLWINDOW& w) { return w && w->mapped() && !w->backend().traits().overrideRedirect && w->m_ruleApplicator->decorate().valueOrDefault(); }
@@ -360,13 +364,13 @@ void main() {
                 damageEntire();
             if (now != m_height) {
                 m_height = now;
-                g_pDecorationPositioner->repositionDeco(this);
+                Render::decorationPositioner()->repositionDeco(this);
             }
             m_title = w->metadata().title();
         }
         void damageEntire() override {
             if (const auto w = m_window.lock())
-                g_pHyprRenderer->damageBox(outer(w));
+                Monitor::Damage::box(outer(w));
         }
         static CBox outer(const PHLWINDOW& w) {
             CBox        box = w->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
@@ -417,8 +421,8 @@ void main() {
                 if (const auto w = m_window.lock()) {
                     m_dragging = true;
                     if (w->isFloating() && !Fullscreen::controller()->isFullscreen(w)) // nothing of the way is lost
-                        g_layoutManager->moveTarget(p - m_heldAt, w->layoutTarget());
-                    g_layoutManager->beginDragTarget(w->layoutTarget(), MBIND_MOVE);
+                        Layout::mgr()->moveTarget(p - m_heldAt, w->layoutTarget());
+                    Layout::mgr()->beginDragTarget(w->layoutTarget(), MBIND_MOVE);
                 }
             }
             const bool    hover = group(local(p));
@@ -437,7 +441,7 @@ void main() {
             const auto e = std::any_cast<const IPointer::SButtonEvent>(&data);
             if (!e || e->button != BTN_LEFT || e->state != WL_POINTER_BUTTON_STATE_PRESSED)
                 return false;
-            const auto at = g_pInputManager->getMouseCoordsInternal();
+            const auto at = Input::mgr()->getMouseCoordsInternal();
             const auto p = local(at);
             s_down       = m_window;
             m_pressed    = button(p);
@@ -452,20 +456,20 @@ void main() {
                 if (g_double->value() == "minimize")
                     Minimize::minimize(w);
                 else if (g_double->value() != "none")
-                    act(Config::Actions::fullscreenWindow(Fullscreen::FSMODE_MAXIMIZED, false, w));
+                    act(Actions::fullscreenWindow(Fullscreen::FSMODE_MAXIMIZED, false, w));
                 return true;
             }
             m_lastPress = now, m_lastPlace = p;
             m_held = true, m_heldAt = at;
             if (Desktop::focusState()->window() != w)
-                act(Config::Actions::focus(w));
-            act(Config::Actions::alterZOrder("top", w));
+                act(Actions::focus(w));
+            act(Actions::alterZOrder("top", w));
             return true;
         }
         void released(const Vector2D& at) {
             const auto w = m_window.lock();
             if (m_dragging)
-                g_layoutManager->endDragTarget();
+                Layout::mgr()->endDragTarget();
             const bool dragged = m_dragging;
             m_dragging = m_held = false;
             const auto pressed = m_pressed;
@@ -477,11 +481,11 @@ void main() {
                 return;
             m_hover = false; // the window goes away from under the pointer
             if (pressed == CLOSE)
-                act(Config::Actions::closeWindow(w));
+                act(Actions::closeWindow(w));
             else if (pressed == MINIMIZE)
                 Minimize::minimize(w);
             else if (g_option) // as on macOS: zoom instead
-                act(Config::Actions::fullscreenWindow(Fullscreen::FSMODE_MAXIMIZED, false, w));
+                act(Actions::fullscreenWindow(Fullscreen::FSMODE_MAXIMIZED, false, w));
             else
                 toggleTiled(w);
         }
@@ -494,7 +498,7 @@ void main() {
             const bool floating = w->isFloating();
             if (floating)
                 m_windowed = w->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL).translate(-monitor->m_position);
-            act(Config::Actions::floatWindow(Config::Actions::TOGGLE_ACTION_TOGGLE, w));
+            act(Actions::floatWindow(Actions::TOGGLE_ACTION_TOGGLE, w));
             if (floating || !w->isFloating())
                 return;
             const CBox  room = monitor->logicalBoxMinusReserved();
@@ -515,7 +519,7 @@ void main() {
             box.y = monitor->logicalBoxMinusReserved().y + TitleBar::height(w);
             place(w, box);
         }
-        static void place(const PHLWINDOW& w, const CBox& box) { g_layoutManager->setTargetGeom(box, w->layoutTarget()); }
+        static void place(const PHLWINDOW& w, const CBox& box) { Layout::mgr()->setTargetGeom(box, w->layoutTarget()); }
 
         static CMacFrame* barOf(const PHLWINDOW& w) {
             if (w)
@@ -546,9 +550,9 @@ void main() {
             return;
         g_arrow = arrow;
         if (arrow)
-            Pointer::Cursor::overrideController->setOverride("left_ptr", Pointer::Cursor::CURSOR_OVERRIDE_UNKNOWN);
+            Pointer::Cursor::overrideController()->setOverride("left_ptr", Pointer::Cursor::CURSOR_OVERRIDE_UNKNOWN);
         else
-            Pointer::Cursor::overrideController->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_UNKNOWN);
+            Pointer::Cursor::overrideController()->unsetOverride(Pointer::Cursor::CURSOR_OVERRIDE_UNKNOWN);
     }
 
     // The window with a title bar below the mouse, unless a panel or the Dock covers it.  Layer levels: 3 overlay, 2 top.
@@ -617,13 +621,13 @@ void TitleBar::init(HANDLE handle) {
             for (const auto& w : Desktop::windowState()->windows())
                 damage(w);
     });
-    g_noBar   = Desktop::Rule::windowEffects()->registerEffect("liquidnix:no_titlebar");
-    g_toolbar = Desktop::Rule::windowEffects()->registerEffect("liquidnix:toolbar");
+    g_noBar   = HyprlandAPI::addWindowEffect(handle, "liquidnix:no_titlebar", makeShared<Config::Values::CBoolValue>("liquidnix:no_titlebar", "Hide the LiquidNix title bar", false));
+    g_toolbar = HyprlandAPI::addWindowEffect(handle, "liquidnix:toolbar", makeShared<Config::Values::CBoolValue>("liquidnix:toolbar", "Use the window's own toolbar", false));
     g_double  = makeShared<Config::Values::CStringValue>("plugin:liquidnix:double_click", "What a double click on a title bar does: zoom, minimize or none", "zoom");
     HyprlandAPI::addConfigValueV2(handle, g_double);
     auto& bus = Event::bus()->m_events;
     g_listeners.push_back(bus.input.mouse.move.listen([](const Vector2D& p, Event::SCallbackInfo&) {
-        const auto mouse = g_pInputManager->getMouseCoordsInternal();
+        const auto mouse = Input::mgr()->getMouseCoordsInternal();
         if (auto* down = CMacFrame::barOf(CMacFrame::s_down.lock())) {
             down->moved(mouse); // a held button keeps the mouse
             return;
@@ -654,18 +658,18 @@ void TitleBar::init(HANDLE handle) {
         if (auto* bar = CMacFrame::barOf(down)) {
             info.cancelled = true;
             // Hyprland noted the press before it asked the bar. While it believes that a button is held, focus doesn't follow the mouse.
-            std::erase_if(heldButtons(*g_pInputManager), [](const auto& held) { return held.button == BTN_LEFT; });
-            bar->released(g_pInputManager->getMouseCoordsInternal());
+            std::erase_if(heldButtons(*Input::mgr()), [](const auto& held) { return held.button == BTN_LEFT; });
+            bar->released(Input::mgr()->getMouseCoordsInternal());
         }
     }));
 }
 
-void TitleBar::release(HANDLE) {
+void TitleBar::release(HANDLE handle) {
     setArrow(false);
     g_listeners.clear();
     DesktopTint::release();
-    Desktop::Rule::windowEffects()->unregisterEffect(g_noBar);
-    Desktop::Rule::windowEffects()->unregisterEffect(g_toolbar);
+    HyprlandAPI::removeWindowEffect(handle, g_noBar);
+    HyprlandAPI::removeWindowEffect(handle, g_toolbar);
     Text::clean();
     glDeleteProgram(g_program);
     glDeleteVertexArrays(1, &g_vao);

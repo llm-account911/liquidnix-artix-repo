@@ -5,8 +5,8 @@
 #include <hyprland/src/desktop/view/LayerSurface.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/ipc/s2/S2.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/LayerShell.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
@@ -22,7 +22,7 @@ namespace {
 
     // "MONITOR NUMBER COUNT X WIDTH" of the icon at this place, or nothing.
     std::string at(const Vector2D& p) {
-        const auto focus = g_pSeatManager->m_state.pointerFocus.lock();
+        const auto focus = Seat::mgr()->state().pointerFocus.lock();
         for (const auto& monitor : State::monitorState()->monitors())
             for (const int level : {2 /* top */, 3 /* overlay, for BarReveal */})
                 for (const auto& ref : monitor->m_layerSurfaceLayers[level]) {
@@ -52,7 +52,7 @@ void TrayClicks::init() {
         }
         if (g_shell <= 0 || kill(g_shell, 0) != 0)
             return;
-        if (const auto icon = at(g_pInputManager->getMouseCoordsInternal()); !icon.empty()) {
+        if (const auto icon = at(Input::mgr()->getMouseCoordsInternal()); !icon.empty()) {
             g_taken = info.cancelled = true;
             IPC::Socket2::sock()->postEvent({"liquidnix", "tray " + icon});
         }

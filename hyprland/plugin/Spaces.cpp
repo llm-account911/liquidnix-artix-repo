@@ -2,11 +2,12 @@
 // display, so a faster display really does slide differently. A certain Space (by number, or because an app in it was activated)
 // comes with a cosine of 0.25 s. Hyprland starts the slide and draws it; the positions are set here.
 #include "Spaces.hpp"
-#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
+#include <hyprland/src/actions/Actions.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/output/Monitor.hpp>
-#include <hyprland/src/state/WorkspaceState.hpp>
+#include <hyprland/src/state/workspace/State.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -65,8 +66,8 @@ namespace {
     bool                             g_relative = false, g_hooked = false;
     FILE*                            g_trace = nullptr;
 
-    using Change = Config::Actions::ActionResult (*)(const std::string&);
-    Config::Actions::ActionResult change(const std::string& name) { // "+1", "r-1", "e+1", "m+1": the next or the previous one
+    using Change = Actions::ActionResult (*)(const std::string&);
+    Actions::ActionResult change(const std::string& name) { // "+1", "r-1", "e+1", "m+1": the next or the previous one
         const auto sign = name.find_first_of("+-");
         g_relative = sign == 0 || (sign == 1 && std::string_view{"rem"}.contains(name[0]));
         auto result = ((Change)g_hook->m_original)(name);
@@ -106,7 +107,7 @@ namespace {
         if (std::abs(way.x) < monitor->m_size.x && std::abs(way.y) < monitor->m_size.y)
             return;
         PHLWORKSPACE out;
-        for (const auto& w : State::workspaceState()->workspacesCopy())
+        for (const auto& w : State::Workspace::state()->workspacesCopy())
             if (w && w != in && w->m_monitor == monitor && w->m_renderOffset->isBeingAnimated() && (w->m_renderOffset->goal() + way).size() < 1)
                 out = w;
         auto&      strip = g_strips[monitor->m_id];
@@ -140,11 +141,11 @@ void Spaces::init(HANDLE handle) {
     if (const char* path = getenv("LIQUIDNIX_TEST_SPACES"))
         g_trace = fopen(path, "a");
     for (const auto& f : HyprlandAPI::findFunctionsByName(handle, "changeWorkspace"))
-        if (f.demangled.starts_with("Config::Actions::changeWorkspace(std::"))
+        if (f.demangled.starts_with("Actions::changeWorkspace(std::"))
             g_hook = HyprlandAPI::createFunctionHook(handle, f.address, (void*)change);
     g_hooked = g_hook && g_hook->hook();
     if (!g_hooked)
-        Log::logger->log(Log::WARN, "[liquidnix] can't tell the next workspace from a certain one: both use the slide of the next one");
+        Log::logger()->log(Log::WARN, "[liquidnix] can't tell the next workspace from a certain one: both use the slide of the next one");
     g_listeners.push_back(Event::bus()->m_events.workspace.active.listen([](PHLWORKSPACE w) { onActive(w); }));
 }
 
@@ -153,7 +154,7 @@ void Spaces::release(HANDLE handle) {
     if (g_hook)
         HyprlandAPI::removeFunctionHook(handle, g_hook);
     g_hook = nullptr, g_hooked = false;
-    for (const auto& w : State::workspaceState()->workspacesCopy())
+    for (const auto& w : State::Workspace::state()->workspacesCopy())
         if (w)
             stop(w); // the callbacks go away with the plugin
     g_strips.clear();

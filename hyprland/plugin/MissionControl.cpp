@@ -16,9 +16,9 @@
 #include <hyprland/src/desktop/view/window/WindowEffectsController.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/ipc/s2/S2.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
-#include <hyprland/src/managers/input/InputManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/input/InputManager.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 #include <hyprland/src/protocols/LayerShell.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
@@ -27,6 +27,9 @@
 #include <hyprland/src/render/transformer/TransformerList.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
+#include <hyprland/src/output/Damage.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
+#include <hyprland/src/pointer/cursor/CursorVisibilityController.hpp>
 #include <linux/input-event-codes.h>
 #include <map>
 
@@ -83,7 +86,7 @@ void main() {
                     glGenVertexArrays(1, &g_vao);
                 } catch (const std::exception& e) {
                     g_failed = true;
-                    Log::logger->log(Log::ERR, "[liquidnix] mission control {}", e.what());
+                    Log::logger()->log(Log::ERR, "[liquidnix] mission control {}", e.what());
                 }
             }
             if (g_failed)
@@ -136,7 +139,7 @@ void main() {
 
     CBox real(const PHLWINDOW& w, Desktop::View::IGeometric::eGeometricValueType type = Desktop::View::IGeometric::GEOMETRIC_CURRENT) { // with its title bar
         CBox       box = w->geometricBox(type);
-        const auto now = w->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT), with = g_pDecorationPositioner->getBoxWithIncludedDecos(w);
+        const auto now = w->geometricBox(Desktop::View::IGeometric::GEOMETRIC_CURRENT), with = Render::decorationPositioner()->getBoxWithIncludedDecos(w);
         return {box.x + with.x - now.x, box.y + with.y - now.y, box.w + with.w - now.w, box.h + with.h - now.h};
     }
 
@@ -218,7 +221,7 @@ void main() {
 
     void redraw() {
         for (const auto& m : State::monitorState()->monitors())
-            g_pHyprRenderer->damageMonitor(m);
+            Monitor::Damage::monitor(m);
     }
 
     void move(Place& p, const PHLWINDOW& w, std::optional<CBox> to) {
@@ -276,9 +279,9 @@ void main() {
         hover(nullptr);
         if (on) {
             arrange();
-            g_pSeatManager->setPointerFocus(nullptr, {});
-            g_pSeatManager->setKeyboardFocus(nullptr);
-            g_pHyprRenderer->setCursorFromName("left_ptr", true);
+            Seat::mgr()->setPointerFocus(nullptr, {});
+            Seat::mgr()->setKeyboardFocus(nullptr);
+            Pointer::Cursor::visibility()->requestFromName("left_ptr", true);
         } else {
             for (auto& p : g_places)
                 if (const auto w = p.window.lock())
@@ -286,10 +289,10 @@ void main() {
             const auto w = chosen ? chosen : Desktop::focusState()->window();
             if (w && w->mapped()) { // not the "focus" action: that takes the pointer along. The keyboard was taken away above
                 Desktop::focusState()->fullWindowFocus(w, Desktop::FOCUS_REASON_CLICK);
-                g_pSeatManager->setKeyboardFocus(w->wlSurface() ? w->wlSurface()->resource() : nullptr);
+                Seat::mgr()->setKeyboardFocus(w->wlSurface() ? w->wlSurface()->resource() : nullptr);
                 Desktop::windowState()->raise(w);
             }
-            g_pInputManager->refocusPointer();
+            Input::mgr()->refocusPointer();
         }
         IPC::Socket2::sock()->postEvent({"liquidnix", on ? "mission-control on" : "mission-control off"});
         redraw();
@@ -321,14 +324,14 @@ void main() {
     void onMove(Event::SCallbackInfo& info) {
         if (!g_open)
             return;
-        const auto mouse = g_pInputManager->getMouseCoordsInternal();
+        const auto mouse = Input::mgr()->getMouseCoordsInternal();
         const bool over  = layerAt(mouse);
         if (std::ranges::none_of(g_places, moving))
             hover(over ? nullptr : windowAt(mouse));
         if (!over) {
             if (g_overLayer)
-                g_pSeatManager->setPointerFocus(nullptr, {});
-            g_pHyprRenderer->setCursorFromName("left_ptr");
+                Seat::mgr()->setPointerFocus(nullptr, {});
+            Pointer::Cursor::visibility()->requestFromName("left_ptr");
             info.cancelled = true;
         }
         g_overLayer = over;
@@ -340,7 +343,7 @@ void main() {
                 g_pressed = false, info.cancelled = true;
             return;
         }
-        const auto mouse = g_pInputManager->getMouseCoordsInternal();
+        const auto mouse = Input::mgr()->getMouseCoordsInternal();
         const bool down  = e.state == WL_POINTER_BUTTON_STATE_PRESSED;
         if (down ? layerAt(mouse) : !g_pressed)
             return;
@@ -350,7 +353,7 @@ void main() {
     }
 
     bool layerHasKeyboard() { // Spotlight, for example
-        const auto focus = g_pSeatManager->m_state.keyboardFocus.lock();
+        const auto focus = Seat::mgr()->state().keyboardFocus.lock();
         for (const auto& m : State::monitorState()->monitors())
             for (const auto& level : m->m_layerSurfaceLayers)
                 for (const auto& ref : level)
@@ -362,7 +365,7 @@ void main() {
     void onKey(const IKeyboard::SKeyEvent& e, Event::SCallbackInfo& info) {
         static bool escape = false; // its release belongs to nobody
         if (g_open && !layerHasKeyboard())
-            g_pSeatManager->setKeyboardFocus(nullptr); // a keyboard that was just plugged in gives it back to the window
+            Seat::mgr()->setKeyboardFocus(nullptr); // a keyboard that was just plugged in gives it back to the window
         else if (!escape)
             return;
         if (e.keycode != KEY_ESC)
@@ -450,7 +453,7 @@ void MissionControl::next(const PHLMONITOR& monitor) {
                 fprintf(g_trace, "%.6f %#lx %.4f %.4f %.4f %.4f\n", std::chrono::duration<double>(Clock::now() - p.start).count(), (uintptr_t)w.get(), b.x, b.y, b.w, b.h), fflush(g_trace);
             }
     if (!still || std::exchange(g_moving, !still)) // and once more, at the end
-        g_pHyprRenderer->damageMonitor(monitor);
+        Monitor::Damage::monitor(monitor);
     std::erase_if(g_places, [&](Place& p) {
         const bool over = p.window.expired() || (!g_open && !moving(p));
         if (over)
@@ -497,8 +500,8 @@ void MissionControl::release() {
     for (auto& p : g_places)
         drop(p);
     g_places.clear(), g_docks.clear(), g_hover.reset();
-    g_pHyprRenderer->context().m_pass.removeAllOfType("CMacHoverElement");
-    if (auto gl = g_pHyprRenderer->glBackend())
+    Render::renderer()->context().m_pass.removeAllOfType("CMacHoverElement");
+    if (auto gl = Render::renderer()->glBackend())
         gl->makeEGLCurrent();
     glDeleteProgram(g_program);
     glDeleteVertexArrays(1, &g_vao);

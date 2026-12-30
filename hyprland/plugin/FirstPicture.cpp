@@ -13,6 +13,8 @@
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/Texture.hpp>
 #include <hyprland/src/render/pass/TexPassElement.hpp>
+#include <hyprland/src/output/Damage.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -86,9 +88,9 @@ namespace {
             for (size_t y = 0; y < h; y++)
                 memcpy(data + y * to, cairo_image_surface_get_data(p) + y * from, row);
         if (!data)
-            return Log::logger->log(Log::WARN, "[liquidnix] first picture: this buffer can't be written");
+            return Log::logger()->log(Log::WARN, "[liquidnix] first picture: this buffer can't be written");
         buffer->endDataPtr();
-        Log::logger->log(Log::INFO, "[liquidnix] first picture: the wallpaper");
+        Log::logger()->log(Log::INFO, "[liquidnix] first picture: the wallpaper");
     }
 
     void stop() {
@@ -114,7 +116,7 @@ void FirstPicture::init(HANDLE handle) {
         return;
     g_image = makeUnique<Hyprgraphics::CImage>(std::filesystem::canonical(path, e).string());
     if (!g_image->success())
-        return Log::logger->log(Log::ERR, "[liquidnix] first picture: {}", g_image->getError()), g_image.reset();
+        return Log::logger()->log(Log::ERR, "[liquidnix] first picture: {}", g_image->getError()), g_image.reset();
     g_start = Clock::now();
     g_on    = true;
     // Hyprland draws a new monitor's first pictures from twice their size, also with the animation "monitorAdded" switched off. The wallpaper must not jump.
@@ -140,11 +142,11 @@ void FirstPicture::draw(Render::CRenderContext& ctx, const PHLMONITOR& monitor) 
             s.covered = now;
     if (now - g_start > LONGEST || std::ranges::all_of(g_screens, [&](const auto& x) { return x.second.covered && now - *x.second.covered > OVERLAP; })) {
         stop();
-        g_pHyprRenderer->damageMonitor(monitor);
+        Monitor::Damage::monitor(monitor);
         return;
     }
     if (const auto p = s.texture ? nullptr : picture(monitor->m_name, monitor->m_transformedSize))
-        s.texture = g_pHyprRenderer->createTexture(p);
+        s.texture = Render::renderer()->createTexture(p);
     if (!s.texture || (s.covered && now - *s.covered > OVERLAP))
         return;
     CTexPassElement::SRenderData data;

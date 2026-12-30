@@ -10,6 +10,7 @@
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/Texture.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -99,7 +100,7 @@ void main() {
             }
         } catch (const std::exception& e) {
             g_failed = true;
-            Log::logger->log(Log::ERR, "[liquidnix] desktop tint {}", e.what());
+            Log::logger()->log(Log::ERR, "[liquidnix] desktop tint {}", e.what());
             return;
         }
         d.w = std::max(1., std::ceil(size.w * SCALE)), d.h = std::max(1., std::ceil(size.h * SCALE));

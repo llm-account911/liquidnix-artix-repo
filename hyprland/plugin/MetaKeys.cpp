@@ -1,14 +1,15 @@
 #include "MetaKeys.hpp"
 
-#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
+#include <hyprland/src/actions/Actions.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/desktop/view/window/WindowBackend.hpp>
 #include <hyprland/src/desktop/view/WLSurface.hpp>
 #include <hyprland/src/devices/IKeyboard.hpp>
-#include <hyprland/src/managers/SeatManager.hpp>
+#include <hyprland/src/seat/SeatManager.hpp>
 #include <hyprland/src/protocols/ShortcutsInhibit.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
 #include <algorithm>
 #include <linux/input-event-codes.h>
 #include <map>
@@ -18,9 +19,9 @@
 namespace {
     constexpr uint32_t SHIFT = 1, CONTROL = 4, OPTION = 8, META = 64;
 
-    using SendKey  = void (*)(CSeatManager*, uint32_t, uint32_t, wl_keyboard_key_state);
-    using SendMods = void (*)(CSeatManager*, uint32_t, uint32_t, uint32_t, uint32_t);
-    using SendButton = void (*)(CSeatManager*, uint32_t, uint32_t, wl_pointer_button_state);
+    using SendKey  = void (*)(Seat::CSeatManager*, uint32_t, uint32_t, wl_keyboard_key_state);
+    using SendMods = void (*)(Seat::CSeatManager*, uint32_t, uint32_t, uint32_t, uint32_t);
+    using SendButton = void (*)(Seat::CSeatManager*, uint32_t, uint32_t, wl_pointer_button_state);
     CFunctionHook *g_key = nullptr, *g_mods = nullptr, *g_button = nullptr;
     bool           g_on = false, g_hooked = false;
 
@@ -43,10 +44,10 @@ namespace {
     Change                       g_change; // of the last one
     std::set<uint32_t>           g_done;   // keys that are down, but the app got something else that is over already
 
-    void sendKey(uint32_t time, uint32_t key, wl_keyboard_key_state state) { ((SendKey)g_key->m_original)(g_pSeatManager.get(), time, key, state); }
+    void sendKey(uint32_t time, uint32_t key, wl_keyboard_key_state state) { ((SendKey)g_key->m_original)(Seat::mgr().get(), time, key, state); }
     void sendMods(const Mods& m) {
         g_sent = m;
-        ((SendMods)g_mods->m_original)(g_pSeatManager.get(), m.down, m.latched, m.locked, m.group);
+        ((SendMods)g_mods->m_original)(Seat::mgr().get(), m.down, m.latched, m.locked, m.group);
     }
     // While a changed key is down: as soon as Meta is up, the Control in its place is, too.
     Mods changed(Mods m) {
@@ -96,14 +97,14 @@ namespace {
 
     // The window that gets the keys, unless it is a panel or the lock screen that does.
     PHLWINDOW target() {
-        const auto focus  = g_pSeatManager->m_state.keyboardFocus.lock();
+        const auto focus  = Seat::mgr()->state().keyboardFocus.lock();
         const auto window = Desktop::focusState()->window();
         const auto own    = window && window->wlSurface() ? window->wlSurface()->resource() : nullptr;
         return focus && own && focus->client() == own->client() ? window : nullptr;
     }
 
     xkb_keysym_t plain(uint32_t key) {
-        const auto keyboard = g_pSeatManager->m_keyboard.lock();
+        const auto keyboard = Seat::mgr()->m_keyboard.lock();
         if (!keyboard || !keyboard->m_xkbState)
             return 0;
         const xkb_keysym_t* symbols = nullptr;
@@ -200,7 +201,7 @@ namespace {
     }
 
     void release(uint32_t time);
-    void onKey(CSeatManager* self, uint32_t time, uint32_t key, wl_keyboard_key_state state) {
+    void onKey(Seat::CSeatManager* self, uint32_t time, uint32_t key, wl_keyboard_key_state state) {
         if (isModifier(key)) {
             if (state == WL_KEYBOARD_KEY_STATE_PRESSED)
                 g_down.insert(key);
@@ -250,13 +251,13 @@ namespace {
         }
     }
     // Meta and a click is Control and a click: one more in a list, a link in a new tab. Bindings of Hyprland come before this
-    void onButton(CSeatManager* self, uint32_t time, uint32_t button, wl_pointer_button_state state) {
+    void onButton(Seat::CSeatManager* self, uint32_t time, uint32_t button, wl_pointer_button_state state) {
         const auto send = [&] { ((SendButton)g_button->m_original)(self, time, button, state); };
         if (button != BTN_LEFT)
             return send();
         if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
             const auto window = g_on && g_held.empty() && (g_real.down & (CONTROL | OPTION | META)) == META && !PROTO::shortcutsInhibit->isInhibited() ? target() : nullptr;
-            const auto under  = g_pSeatManager->m_state.pointerFocus.lock();
+            const auto under  = Seat::mgr()->state().pointerFocus.lock();
             const auto name   = className(window);
             if (window && under && under->client() == window->wlSurface()->resource()->client() && !isOther(name)) {
                 g_change         = {META, name.contains("kitty") ? CONTROL | SHIFT : CONTROL, 0};
@@ -271,7 +272,7 @@ namespace {
         if (g_held.erase(BTN_LEFT))
             release(time);
     }
-    void onMods(CSeatManager* self, uint32_t down, uint32_t latched, uint32_t locked, uint32_t group) {
+    void onMods(Seat::CSeatManager* self, uint32_t down, uint32_t latched, uint32_t locked, uint32_t group) {
         g_real = {down, latched, locked, group};
         sendMods(g_held.empty() ? g_real : changed(g_real));
     }
@@ -290,7 +291,7 @@ bool MetaKeys::on() { return g_on; }
 void MetaKeys::close() {
     const auto window   = target();
     const auto name     = className(window);
-    const auto keyboard = g_pSeatManager->m_keyboard.lock();
+    const auto keyboard = Seat::mgr()->m_keyboard.lock();
     if (g_on && window && keyboard && keyboard->m_xkbState && hasTabs(name) && !isOther(name)) {
         const auto keymap = xkb_state_get_keymap(keyboard->m_xkbState);
         for (auto code = xkb_keymap_min_keycode(keymap); code <= xkb_keymap_max_keycode(keymap); code++)
@@ -300,8 +301,8 @@ void MetaKeys::close() {
                 return;
             }
     }
-    if (const auto done = Config::Actions::closeWindow(); !done)
-        Log::logger->log(Log::WARN, "[liquidnix] close: {}", done.error().message);
+    if (const auto done = Actions::closeWindow(); !done)
+        Log::logger()->log(Log::WARN, "[liquidnix] close: {}", done.error().message);
 }
 
 void MetaKeys::init(HANDLE handle) {
@@ -311,13 +312,13 @@ void MetaKeys::init(HANDLE handle) {
                 return HyprlandAPI::createFunctionHook(handle, f.address, with);
         return nullptr;
     };
-    g_key    = hook("sendKeyboardKey", "CSeatManager::sendKeyboardKey(", (void*)onKey);
-    g_mods   = hook("sendKeyboardMods", "CSeatManager::sendKeyboardMods(", (void*)onMods);
-    g_button = hook("sendPointerButton", "CSeatManager::sendPointerButton(", (void*)onButton);
+    g_key    = hook("sendKeyboardKey", "Seat::CSeatManager::sendKeyboardKey(", (void*)onKey);
+    g_mods   = hook("sendKeyboardMods", "Seat::CSeatManager::sendKeyboardMods(", (void*)onMods);
+    g_button = hook("sendPointerButton", "Seat::CSeatManager::sendPointerButton(", (void*)onButton);
     g_hooked = g_key && g_mods && g_button && g_mods->hook() && g_key->hook() && g_button->hook();
     if (!g_hooked) {
         release(handle);
-        Log::logger->log(Log::WARN, "[liquidnix] can't see the keys on their way to the apps: Meta stays Meta there");
+        Log::logger()->log(Log::WARN, "[liquidnix] can't see the keys on their way to the apps: Meta stays Meta there");
     }
 }
 

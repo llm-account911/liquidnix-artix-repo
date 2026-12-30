@@ -8,7 +8,7 @@
 #include "Shortcuts.hpp"
 #include "Shadow.hpp"
 
-#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
+#include <hyprland/src/actions/Actions.hpp>
 #include <hyprland/src/workspace/HLWorkspace.hpp>
 #include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/state/ViewState.hpp>
@@ -17,12 +17,13 @@
 #include <hyprland/src/desktop/view/window/WindowBackend.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/desktop/rule/windowRule/WindowRuleApplicator.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/ipc/s1/S1.hpp>
 #include <hyprland/src/ipc/s2/S2.hpp>
-#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
+#include <hyprland/src/fullscreen/FullscreenController.hpp>
 #include <hyprland/src/output/Monitor.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
 #include <sstream>
 
 namespace {
@@ -55,12 +56,12 @@ namespace {
         auto& rule = w->m_ruleApplicator->noFocus();
         on ? rule.unset(Desktop::Types::PRIORITY_SET_PROP) : rule.set(true, Desktop::Types::PRIORITY_SET_PROP);
     }
-    UP<SEventLoopDoLaterLock> g_close;
+    UP<EventLoop::SEventLoopDoLaterLock> g_close;
     void                      open() {
         for (const auto& m : g_minimized)
             if (const auto w = m.window.lock())
                 takesFocus(w, true);
-        g_close = g_pEventLoopManager->doLaterLock([] {
+        g_close = EventLoop::mgr()->doLaterLock([] {
             for (const auto& m : g_minimized)
                 if (const auto w = m.window.lock())
                     takesFocus(w, false);
@@ -84,9 +85,9 @@ namespace {
         return id;
     }
 
-    void act(const Config::Actions::ActionResult& result) {
+    void act(const Actions::ActionResult& result) {
         if (!result)
-            Log::logger->log(Log::WARN, "[liquidnix] minimise: {}", result.error().message);
+            Log::logger()->log(Log::WARN, "[liquidnix] minimise: {}", result.error().message);
     }
 
     std::string command(const std::string& request) { // "liquidnix VERB [WINDOW]"
@@ -168,7 +169,7 @@ void Minimize::minimize(const PHLWINDOW& w) {
     g_last = g_last % 4000 + 1;
     Animations::minimize(w, g_last);
     g_minimized.push_back({g_last, w, w->m_monitor});
-    act(Config::Actions::moveToWorkspace(WORKSPACE, true, w));
+    act(Actions::moveToWorkspace(WORKSPACE, true, w));
     takesFocus(w, false);
     changed();
 }
@@ -178,11 +179,11 @@ void Minimize::restore(const PHLWINDOW& w, bool focus) {
     const auto monitor = Desktop::focusState()->monitor();
     if (!is(w) || !monitor || !monitor->m_activeWorkspace)
         return;
-    act(Config::Actions::moveToWorkspace(monitor->m_activeWorkspace, true, w));
+    act(Actions::moveToWorkspace(monitor->m_activeWorkspace, true, w));
     if (const auto id = remove(w))
         Animations::restore(w, *id);
     if (focus)
-        act(Config::Actions::focus(w));
+        act(Actions::focus(w));
 }
 
 void Minimize::init(HANDLE handle) {

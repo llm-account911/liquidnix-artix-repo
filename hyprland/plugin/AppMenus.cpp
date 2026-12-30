@@ -8,7 +8,7 @@ extern "C" {
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/desktop/view/window/WindowBackend.hpp>
 #include <hyprland/src/ipc/s2/S2.hpp>
-#include <hyprland/src/managers/eventLoop/EventLoopManager.hpp>
+#include <hyprland/src/eventLoop/EventLoopManager.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <dlfcn.h>
 #include <filesystem>
@@ -22,11 +22,11 @@ namespace {
         decltype(&liquidnix_menus_register)   add;
         decltype(&liquidnix_menus_registered) registered;
     };
-    UP<SEventLoopDoLaterLock> g_later;
+    UP<EventLoop::SEventLoopDoLaterLock> g_later;
 
     void changed() { // it comes in the middle of a request, and several at once
         if (!g_later)
-            g_later = g_pEventLoopManager->doLaterLock([] {
+            g_later = EventLoop::mgr()->doLaterLock([] {
                 g_later.reset();
                 IPC::Socket2::sock()->postEvent({"liquidnix", "menus"});
             });
@@ -44,7 +44,7 @@ namespace {
             dladdr((void*)&AppMenus::command, &here);
             const auto path = std::filesystem::path(here.dli_fname ? here.dli_fname : "").parent_path() / "liquidnix-menus.so";
             if (!dlopen(path.c_str(), RTLD_NOW | RTLD_GLOBAL | RTLD_NODELETE)) {
-                Log::logger->log(Log::ERR, "[liquidnix] menus of apps: {}", dlerror());
+                Log::logger()->log(Log::ERR, "[liquidnix] menus of apps: {}", dlerror());
                 return nullptr;
             }
         }
@@ -69,7 +69,7 @@ std::string AppMenus::command(const std::string& arguments) {
     if (!l)
         return "the library is missing";
     if (what == "on" || what == "off")
-        l->offer(g_pCompositor->m_wlDisplay, what == "on");
+        l->offer(Core::compositor()->m_wlDisplay, what == "on");
     else if (what == "register") {
         int pid = 0;
         if (words >> pid >> bus >> path && pid > 0)
@@ -105,5 +105,5 @@ void AppMenus::release() {
     g_later.reset();
     if (dlsym(RTLD_DEFAULT, "liquidnix_menus_offer"))
         if (const auto l = library())
-            l->offer(g_pCompositor->m_wlDisplay, false), l->tell(nullptr); // nobody would show them
+            l->offer(Core::compositor()->m_wlDisplay, false), l->tell(nullptr); // nobody would show them
 }

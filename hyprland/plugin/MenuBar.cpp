@@ -15,6 +15,7 @@
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/pass/PassElement.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
+#include <hyprland/src/output/Damage.hpp>
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -93,7 +94,7 @@ void main() {
             glGenFramebuffers(1, &g_framebuffer);
         } catch (const std::exception& e) {
             g_failed = true;
-            Log::logger->log(Log::ERR, "[liquidnix] menu bar {}", e.what());
+            Log::logger()->log(Log::ERR, "[liquidnix] menu bar {}", e.what());
         }
         return !g_failed;
     }
@@ -118,7 +119,7 @@ void main() {
     }
 
     void damage(const PHLMONITOR& monitor) {
-        g_pHyprRenderer->damageBox(CBox{monitor->m_position, {monitor->m_size.x, std::floor((1 - LOW) * monitor->m_size.y)}});
+        Monitor::Damage::box(CBox{monitor->m_position, {monitor->m_size.x, std::floor((1 - LOW) * monitor->m_size.y)}});
     }
 
     class CUnderbelly : public IPassElement {
@@ -284,7 +285,7 @@ static std::string withBar(const std::string& name, F&& then) {
                 const auto root  = layer && layer->m_layerSurface ? layer->m_layerSurface->m_surface.lock() : nullptr;
                 if (monitor->m_name != name || !root || !layer->mapped() || layer->m_namespace != "waybar")
                     continue;
-                g_pHyprRenderer->glBackend()->makeEGLCurrent();
+                Render::renderer()->glBackend()->makeEGLCurrent();
                 return then(root, layer->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) - monitor->m_position);
             }
     return "";
@@ -307,7 +308,7 @@ std::string MenuBar::items(const std::string& name, int gap) {
 }
 
 void MenuBar::release() {
-    g_pHyprRenderer->context().m_pass.removeAllOfType("CMacMenuBarElement");
+    Render::renderer()->context().m_pass.removeAllOfType("CMacMenuBarElement");
     for (const auto& [_, b] : g_bars)
         if (const auto m = b.monitor.lock())
             damage(m);

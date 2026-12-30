@@ -33,6 +33,8 @@
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/pass/PassElement.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
+#include <hyprland/src/event/EventBus.hpp>
 #include <cstdio>
 #include <cstdlib>
 
@@ -63,7 +65,7 @@ class CMacGlassElement : public IPassElement {
         const auto panel = MacGlass::scaled(m_panel, monitor->m_scale);
         const auto error = m_recipe == RECIPE_CHOSEN ? g_glass->chosen(panel, w, h) : m_recipe == RECIPE_SUBTRACT ? g_glass->subtract(panel, w, h) : m_shade ? g_glass->shade(panel, w, h) : g_glass->draw(panel, w, h);
         if (error) {
-            Log::logger->log(Log::ERR, "[liquidnix] glass {}", *error);
+            Log::logger()->log(Log::ERR, "[liquidnix] glass {}", *error);
             HyprlandAPI::addNotification(g_handle, "[liquidnix] " + *error, CHyprColor{1.0, 0.3, 0.3, 1.0}, 8000);
         }
         return {};
@@ -394,10 +396,10 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     KeepTop::init(g_handle);
 
     g_glass   = std::make_unique<MacGlass::Renderer>();
-    if (const auto gl = g_pHyprRenderer->glBackend()) {
+    if (const auto gl = Render::renderer()->glBackend()) {
         gl->makeEGLCurrent();
         if (const auto error = g_glass->prepare())
-            Log::logger->log(Log::ERR, "[liquidnix] glass error: {}", *error);
+            Log::logger()->log(Log::ERR, "[liquidnix] glass error: {}", *error);
     }
     auto& bus = Event::bus()->m_events;
     g_listeners.push_back(bus.render.stage.listen([](const Event::SRenderStageEvent& e) { onStage(e); }));
@@ -426,7 +428,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     }));
     applyConfig();
     HyprlandAPI::reloadConfig(); // so that plugin values in the config are read
-    Log::logger->log(Log::INFO, "[liquidnix] loaded");
+    Log::logger()->log(Log::INFO, "[liquidnix] loaded");
     return {"liquidnix", "macOS glass and window shadows", "n-popescu", "0.1"};
 }
 
@@ -440,11 +442,11 @@ APICALL EXPORT void PLUGIN_EXIT() {
     Animations::release(g_handle);
     MacShadow::detachAll(g_handle);
     TitleBar::detachAll(g_handle);
-    auto& pass = g_pHyprRenderer->context().m_pass;
+    auto& pass = Render::renderer()->context().m_pass;
     pass.removeAllOfType("CMacGlassElement");
     pass.removeAllOfType("CMacShadowElement");
     pass.removeAllOfType("CMacFrameElement");
-    if (auto gl = g_pHyprRenderer->glBackend())
+    if (auto gl = Render::renderer()->glBackend())
         gl->makeEGLCurrent();
     g_glass.reset();
     BarReveal::release();
