@@ -85,19 +85,25 @@ doctor() {
 
 
 
+
 import_apple() {
     echo "Apple files import"
     local pkg_path=${1:-}
+    local out_dir=$R/var/lib/liquidnix/apple/imported
+    
     if [[ -z $pkg_path ]]; then
-        echo "  Usage: liquidnix import /path/to/InstallAssistant.pkg"
-        return 1
+        # Use the known URL from the index
+        pkg_path="https://swcdn.apple.com/content/downloads/41/14/142-74223-A_H5G5MXYK6W/pda2h5x998ukm40i2pciefgiko6caf3llw/InstallAssistant.pkg"
+        echo "  Using known Apple URL"
     fi
-    echo "  Extracting macOS assets..."
-    python3 "$(dirname "$0")/../tools/installer/import.py" "$pkg_path" || {
+    
+    echo "  Extracting assets to $out_dir..."
+    sudo mkdir -p "$out_dir"
+    python3 "$(dirname "$0")/../tools/installer/import.py" "$pkg_path" "$out_dir" || {
         echo "  Import failed."
         return 1
     }
-    echo "  Done."
+    echo "  Done. Assets in $out_dir"
 }
 case ${1:-help} in
     install) install ;;
