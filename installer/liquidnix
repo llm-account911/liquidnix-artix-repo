@@ -651,7 +651,7 @@ import() {
         rm -rf "${new:?}"
         [[ $status == 0 ]] || { note "they could not be put into $apple"; return 1; }
         for u in liquidnix-dock liquidnix-panels liquidnix-wallpaper; do
-            dinitctl --user -q restart "$u" || dinitctl --user -q start "$u" || true
+            dinitctl --user --quiet restart "$u" || dinitctl --user --quiet start "$u" || true
         done
         in_session "Apple's icons, font and pictures are there. Log out and in again to see them everywhere."
         return

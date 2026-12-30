@@ -38,10 +38,10 @@ dinitctl --user setenv \
 
 for service in $services; do
     if dinitctl --user is-started "$service" >/dev/null 2>&1; then
-        dinitctl --user -q restart "$service" || true
+        dinitctl --user --quiet restart "$service" || true
     else
-        dinitctl --user -q start "$service" || true
+        dinitctl --user --quiet start "$service" || true
     fi
 done
 
-dinitctl --user -q start liquidnix-session || true
+dinitctl --user --quiet start liquidnix-session || true

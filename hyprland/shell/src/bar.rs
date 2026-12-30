@@ -179,7 +179,7 @@ pub fn settings_changed() {
     }
     if crate::settings::session() {
         if read() != before {
-            apps::spawn("dinitctl --user -q restart liquidnix-panels || dinitctl --user -q start liquidnix-panels");
+            apps::spawn("dinitctl --user --quiet restart liquidnix-panels || dinitctl --user --quiet start liquidnix-panels");
         }
         return;
     }
