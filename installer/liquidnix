@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# LiquidNix installer for Artix/dinit
 set -euo pipefail
 R=${LIQUIDNIX_ROOT:-}
 data=$(dirname "$0")
@@ -45,6 +44,8 @@ install_packages() {
     svc_on_q NetworkManager || wanted+=(networkmanager)
     installed pulseaudio || wanted+=($(list_pkgs sound))
     [[ -d /sys/class/bluetooth ]] 2>/dev/null && wanted+=($(list_pkgs bluetooth))
+}
+
     local missing_pkgs=($(missing "${wanted[@]}" | sort -u))
     if [[ ${#missing_pkgs[@]} -gt 0 ]]; then
         echo "  Installing ${#missing_pkgs[@]} packages"
