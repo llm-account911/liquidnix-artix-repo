@@ -1,0 +1,4 @@
+type = process
+command = /usr/bin/liquidnix-settings --first-start
+environment = LIQUIDNIX_SESSION=1
+restart = false

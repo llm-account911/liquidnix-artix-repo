@@ -1,0 +1,5 @@
+type = process
+command = /usr/bin/liquidnix-shell panels
+restart = true
+restart-delay = 0.3
+environment = LIQUIDNIX_SESSION=1

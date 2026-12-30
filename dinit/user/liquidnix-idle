@@ -1,0 +1,4 @@
+type = process
+command = /usr/bin/liquidnix-shell idle
+restart = true
+restart-delay = 0.3

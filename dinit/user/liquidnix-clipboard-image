@@ -1,0 +1,4 @@
+type = process
+command = /usr/bin/wl-paste --type image --watch cliphist store
+restart = true
+restart-delay = 0.3
