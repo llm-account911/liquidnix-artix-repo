@@ -91,25 +91,13 @@ case ${1:-help} in
     *) echo "Usage: $0 {install|doctor|import|login-manager ours|restore|network networkmanager|restore}" ;;
 esac
 
+
 import_apple() {
     echo "Apple files import"
-    echo "  Downloads macOS assets from Apple (~670 MB)"
-    read -rp "Download Apple files? [y/N] " a
-    [[ $a == [yY]* ]] || { echo "  Skipped"; return 0; }
-    local cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/liquidnix
-    mkdir -p "$cache_dir"
-    local pkg="$cache_dir/InstallAssistant.pkg"
-    if [[ ! -f $pkg ]]; then
-        echo "  Downloading..."
-        curl -fL --retry 3 -o "$pkg" "https://devimages-cdn.apple.com/design/resources/macOS14/InstallAssistant.pkg" || { echo "  Download failed"; return 1; }
-    fi
-    echo "  Extracting with 7z..."
-    if command -v 7z >/dev/null; then
-        mkdir -p "$cache_dir/pkg_extract"
-        7z x "$pkg" -o"$cache_dir/pkg_extract" >/dev/null 2>&1
-        echo "  Extracted to $cache_dir/pkg_extract"
-    else
-        echo "  7z not found. Install p7zip."
-    fi
-    echo "  Manual extraction step required"
+    echo "  Extracting macOS assets using Python..."
+    python3 "$(dirname "$0")/../tools/installer/import.py" || {
+        echo "  Import failed. Is 7z and python3 installed?"
+        return 1
+    }
+    echo "  Done. Log out and in again to see assets."
 }
