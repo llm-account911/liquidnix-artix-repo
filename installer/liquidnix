@@ -53,7 +53,6 @@ install_packages() {
     else
         echo "  All packages installed"
     fi
-}
 
 setup_services() {
     echo "Setting up services..."
