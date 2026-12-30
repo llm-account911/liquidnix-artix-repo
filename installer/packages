@@ -1,0 +1,72 @@
+# LiquidNix package dependencies (from Arch repos, works on Artix)
+[session]
+hyprland
+greetd
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
+xdg-user-dirs
+xdg-utils
+hyprpolkitagent
+gnome-keyring
+awww
+hypridle
+hyprsunset
+hyprlock
+cairo
+pango
+libxkbcommon
+librsvg
+inter-font
+noto-fonts
+noto-fonts-emoji
+adwaita-icon-theme
+gsettings-desktop-schemas
+dconf
+gtk3
+sound-theme-freedesktop
+wl-clipboard
+wl-clip-persist
+cliphist
+grim
+playerctl
+brightnessctl
+libpulse
+libnotify
+jq
+udisks2
+upower
+accountsservice
+pacman-contrib
+fakeroot
+[import]
+python
+python-pillow
+poppler
+ffmpeg
+[build]
+gcc
+make
+pkgconf
+libdrm
+wayland-protocols
+[build-only]
+rust
+fakeroot
+debugedit
+[sound]
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+[bluetooth]
+bluez
+bluez-utils
+[apps]
+terminal                    kitty               ghostty alacritty foot wezterm konsole gnome-console ptyxis
+x-scheme-handler/https      firefox             chromium
+image/png                   loupe               gwenview eog imv
+application/pdf             papers              evince okular zathura
+video/mp4                   showtime            mpv vlc totem haruna
+application/zip             file-roller         ark
+text/plain                  gnome-text-editor   gedit kate
+monitor                     mission-center      gnome-system-monitor plasma-systemmonitor
