@@ -313,7 +313,7 @@ show() {
     local there; there=$(dots_there | tr '\n' ' ')
     [[ -z $there ]] || note "your setup in ~/.config stays, and stays a choice at login. LiquidNix neither reads nor changes: $there"
     mapfile -t new < <(missing $(wanted) | sort -u)
-    if [[ ${#new[@]} -gt 0 ]]; then note "packages: a full update of Arch, and these ${#new[@]}: ${new[*]}"; else note "packages: a full update of Arch, nothing else is missing"; fi
+    if [[ ${#new[@]} -gt 0 ]]; then note "packages: a full update of Artix, and these ${#new[@]}: ${new[*]}"; else note "packages: a full update of Artix, nothing else is missing"; fi
     if [[ -n $package ]]; then note "LiquidNix: $(basename "$package")"; else note "LiquidNix is built from $(basename "$from"). That takes some minutes"; fi
     if [[ $login == keep ]]; then note "login screen: ${managers_found//$'\n'/, } stays"
     elif [[ -n $managers_found ]]; then note "login screen: ours from the next start on. ${managers_found//$'\n'/, } stays installed"
@@ -360,7 +360,7 @@ packages() {
     local p
     mapfile -t new < <(missing $(wanted) | sort -u)
     for p in ${new[@]+"${new[@]}"}; do remember package "$p" none installed; done
-    change "updating Arch${new[*]:+ and installing ${#new[@]} packages}" root pacman -Syu --noconfirm --needed ${new[@]+"${new[@]}"}
+    change "updating Artix${new[*]:+ and installing ${#new[@]} packages}" root pacman -Syu --noconfirm --needed ${new[@]+"${new[@]}"}
     local own; own=$(missing_apps_all)
     mapfile -t new < <(for p in ${new[@]+"${new[@]}"}; do grep -qxF "$p" <<< "$own" || echo "$p"; done)
     [[ ${#new[@]} == 0 ]] || change "marking them as needed by LiquidNix" root pacman -D --asdeps "${new[@]}"
@@ -545,7 +545,7 @@ as_person() {
     [[ $name =~ ^[a-z_][a-z0-9_-]{0,30}$ ]] || die "this can't be a name: $name"
     note "$name may use sudo (group wheel, /etc/sudoers.d/liquidnix), and everything else runs as $name"
     sure "Go on?" || { say "Nothing was changed."; exit 0; }
-    change "updating Arch and installing sudo" pacman -Syu --noconfirm --needed sudo
+    change "updating Artix and installing sudo" pacman -Syu --noconfirm --needed sudo
     if ! getent passwd "$name" > /dev/null; then
         change "making the user $name" useradd -m -G wheel -s /bin/bash "$name"
         [[ -t 0 ]] || die "$name needs a password: passwd $name. Then start this again"

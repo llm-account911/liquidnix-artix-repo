@@ -1,4 +1,4 @@
-# What LiquidNix needs, all from Arch's own repositories (works on Artix too)
+# What LiquidNix needs from the Artix repositories
 [session]
 hyprland
 greetd                  # our login screen, with its text login
@@ -16,7 +16,6 @@ cairo
 pango
 libxkbcommon
 librsvg
-inter-font              # the free font until Apple's is there
 noto-fonts
 noto-fonts-emoji
 adwaita-icon-theme

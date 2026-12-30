@@ -7,7 +7,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 main() {
     local version=${LIQUIDNIX_VERSION:-} dir what=install ported path
-    command -v pacman > /dev/null || { echo "LiquidNix needs Artix Linux (or Arch with pacman)." >&2; exit 1; }
+    command -v pacman > /dev/null || { echo "LiquidNix needs Artix Linux with dinit." >&2; exit 1; }
     command -v dinitctl > /dev/null || { echo "LiquidNix needs Artix with dinitctl." >&2; exit 1; }
     [[ -n $version ]] || version=$(curl -fsSL --retry 2 --max-time 30 "$repository/info/refs?service=git-upload-pack" | tr -d '\0' | grep -aoE 'refs/tags/v[0-9]+(\.[0-9]+)+$' | sed 's|.*/v||' | sort -V | tail -1) ||
         { echo "The versions could not be looked up at $repository. Is the internet there?" >&2; exit 1; }
